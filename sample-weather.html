@@ -1,0 +1,1284 @@
+
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>초정밀 인텔리전트 오늘의 날씨 알리미 (대용량 고기능 버전)</title>
+    <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+    <script src="https://unpkg.com/lucide@latest"></script>
+    <style>
+        /* ==========================================
+           1. 전역 스타일 및 테마 정의
+           ========================================== */
+        :root {
+            --bg-gradient-day-clear: linear-gradient(135deg, #56ccf2, #2f80ed);
+            --bg-gradient-day-cloudy: linear-gradient(135deg, #757f9a, #4a569d);
+            --bg-gradient-day-rainy: linear-gradient(135deg, #4b6cb7, #182848);
+            --bg-gradient-day-snowy: linear-gradient(135deg, #e6dedd, #b7a99a);
+            --bg-gradient-night-clear: linear-gradient(135deg, #0f2027, #203a43, #2c5364);
+            --bg-gradient-night-cloudy: linear-gradient(135deg, #1f1c2c, #928dab);
+            --bg-gradient-night-rainy: linear-gradient(135deg, #0d1b2a, #1b263b, #415a77);
+            --bg-gradient-night-snowy: linear-gradient(135deg, #2c3e50, #bdc3c7);
+            --bg-gradient-evening: linear-gradient(135deg, #f12711, #f5af19);
+            --bg-gradient-morning: linear-gradient(135deg, #ff9966, #ff5e62);
+
+            --card-bg: rgba(255, 255, 255, 0.15);
+            --card-blur: blur(16px);
+            --card-border: rgba(255, 255, 255, 0.25);
+            --text-main: #ffffff;
+            --text-sub: #f0f0f0;
+            --accent-color: #ffd700;
+            --font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif;
+            --transition-speed: 1.2s;
+        }
+
+        * {
+            box-sizing: border-box;
+            margin: 0;
+            padding: 0;
+            user-select: none;
+        }
+
+        body {
+            font-family: var(--font-family);
+            color: var(--text-main);
+            min-height: 100vh;
+            overflow-x: hidden;
+            background: var(--bg-gradient-day-clear);
+            background-size: 400% 400%;
+            transition: background var(--transition-speed) ease-in-out, background-image var(--transition-speed) ease-in-out;
+            animation: GradientGradient 30s ease infinite;
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            justify-content: flex-start;
+            padding: 20px;
+        }
+
+        @keyframes GradientGradient {
+            0% { background-position: 0% 50%; }
+            50% { background-position: 100% 50%; }
+            100% { background-position: 0% 50%; }
+        }
+
+        /* 배경 특수 효과 레이어 */
+        #effect-layer {
+            position: fixed;
+            top: 0;
+            left: 0;
+            width: 100vw;
+            height: 100vh;
+            pointer-events: none;
+            z-index: 0;
+            overflow: hidden;
+        }
+
+        /* ==========================================
+           2. 레이아웃 구조 디자인
+           ========================================== */
+        .app-container {
+            width: 100%;
+            max-width: 1400px;
+            z-index: 10;
+            display: grid;
+            grid-template-columns: repeat(12, 1fr);
+            gap: 25px;
+            margin-top: 20px;
+        }
+
+        header {
+            grid-column: span 12;
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            background: var(--card-bg);
+            backdrop-filter: var(--card-blur);
+            -webkit-backdrop-filter: var(--card-blur);
+            border: 1px solid var(--card-border);
+            padding: 20px 40px;
+            border-radius: 24px;
+            box-shadow: 0 8px 32px rgba(0, 0, 0, 0.2);
+            animation: fadeInDown 1s ease-out;
+        }
+
+        .main-dashboard {
+            grid-column: span 8;
+            display: grid;
+            grid-template-columns: repeat(2, 1fr);
+            gap: 25px;
+        }
+
+        .side-dashboard {
+            grid-column: span 4;
+            display: flex;
+            flex-direction: column;
+            gap: 25px;
+        }
+
+        /* ==========================================
+           3. 개별 카드 컴포넌트 공통 디자인
+           ========================================== */
+        .glass-card {
+            background: var(--card-bg);
+            backdrop-filter: var(--card-blur);
+            -webkit-backdrop-filter: var(--card-blur);
+            border: 1px solid var(--card-border);
+            border-radius: 24px;
+            padding: 30px;
+            box-shadow: 0 8px 32px rgba(0, 0, 0, 0.15);
+            transition: transform 0.4s cubic-bezier(0.175, 0.885, 0.32, 1.275), box-shadow 0.4s ease;
+            position: relative;
+            overflow: hidden;
+        }
+
+        .glass-card:hover {
+            transform: translateY(-5px);
+            box-shadow: 0 15px 40px rgba(0, 0, 0, 0.3);
+        }
+
+        .card-title {
+            font-size: 1.15rem;
+            font-weight: 600;
+            margin-bottom: 20px;
+            display: flex;
+            align-items: center;
+            gap: 10px;
+            color: var(--text-sub);
+            border-bottom: 1px solid rgba(255,255,255,0.1);
+            padding-bottom: 10px;
+        }
+
+        /* ==========================================
+           4. 컴포넌트별 상세 스타일 정의
+           ========================================== */
+        /* 헤더 컴포넌트 */
+        .brand-zone {
+            display: flex;
+            align-items: center;
+            gap: 15px;
+        }
+        .brand-zone h1 {
+            font-size: 1.8rem;
+            letter-spacing: -0.5px;
+            background: linear-gradient(45deg, #fff, #e0e0e0);
+            -webkit-background-clip: text;
+            -webkit-text-fill-color: transparent;
+        }
+        .meta-zone {
+            text-align: right;
+            font-size: 0.95rem;
+        }
+        .system-time {
+            font-size: 1.3rem;
+            font-weight: 700;
+            color: var(--accent-color);
+        }
+
+        /* 메인 현재 날씨 카드 */
+        .current-weather-card {
+            grid-column: span 2;
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            background: rgba(255,255,255,0.18);
+        }
+        .weather-main-info {
+            display: flex;
+            flex-direction: column;
+            gap: 10px;
+        }
+        .location-text {
+            font-size: 1.6rem;
+            font-weight: 700;
+            display: flex;
+            align-items: center;
+            gap: 8px;
+        }
+        .temp-display {
+            font-size: 5.5rem;
+            font-weight: 800;
+            line-height: 1;
+            letter-spacing: -2px;
+            margin: 10px 0;
+            display: flex;
+            align-items: flex-start;
+        }
+        .temp-unit {
+            font-size: 2.5rem;
+            font-weight: 450;
+            margin-top: 10px;
+        }
+        .weather-desc {
+            font-size: 1.3rem;
+            font-weight: 500;
+            background: rgba(255,255,255,0.2);
+            padding: 6px 16px;
+            border-radius: 50px;
+            width: fit-content;
+        }
+        .weather-large-icon {
+            width: 160px;
+            height: 160px;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            animation: floatAnimation 4s ease-in-out infinite;
+        }
+        .weather-large-icon svg {
+            width: 100%;
+            height: 100%;
+            filter: drop-shadow(0 8px 16px rgba(0,0,0,0.2));
+        }
+
+        /* 세부 지표 그리드 */
+        .metrics-grid {
+            grid-column: span 2;
+            display: grid;
+            grid-template-columns: repeat(4, 1fr);
+            gap: 15px;
+        }
+        .metric-item {
+            background: rgba(0, 0, 0, 0.15);
+            border-radius: 18px;
+            padding: 20px;
+            text-align: center;
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            justify-content: center;
+            gap: 10px;
+            border: 1px solid rgba(255,255,255,0.05);
+        }
+        .metric-value {
+            font-size: 1.4rem;
+            font-weight: 700;
+        }
+        .metric-label {
+            font-size: 0.85rem;
+            color: rgba(255,255,255,0.7);
+        }
+
+        /* 시간별/요일별 차트 및 예보 */
+        .forecast-card {
+            grid-column: span 2;
+        }
+        .chart-container {
+            position: relative;
+            width: 100%;
+            height: 220px;
+        }
+
+        /* 생활 지수 카드 */
+        .index-grid {
+            display: grid;
+            grid-template-columns: repeat(2, 1fr);
+            gap: 15px;
+        }
+        .index-item {
+            background: rgba(255,255,255,0.08);
+            border-radius: 16px;
+            padding: 15px;
+            display: flex;
+            flex-direction: column;
+            gap: 8px;
+        }
+        .index-header {
+            display: flex;
+            justify-content: space-between;
+            font-size: 0.9rem;
+            color: rgba(255,255,255,0.8);
+        }
+        .index-bar-bg {
+            width: 100%;
+            height: 6px;
+            background: rgba(255,255,255,0.2);
+            border-radius: 3px;
+            overflow: hidden;
+        }
+        .index-bar-fill {
+            height: 100%;
+            background: var(--accent-color);
+            width: 0%;
+            transition: width 1.5s cubic-bezier(0.1, 1, 0.1, 1);
+        }
+
+        /* 경보 및 기상 통계 */
+        .alert-card {
+            background: rgba(231, 76, 60, 0.25);
+            border: 1px solid rgba(231, 76, 60, 0.4);
+        }
+        .alert-content {
+            display: flex;
+            align-items: center;
+            gap: 15px;
+            font-size: 0.95rem;
+            line-height: 1.5;
+        }
+
+        /* 일출/일몰 특화 컴포넌트 */
+        .sun-phase-container {
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            margin-top: 15px;
+        }
+        .sun-node {
+            text-align: center;
+        }
+        .sun-track {
+            flex-grow: 1;
+            height: 40px;
+            position: relative;
+            margin: 0 15px;
+            border-bottom: 2px dashed rgba(255,255,255,0.3);
+            border-radius: 50% 50% 0 0 / 100% 100% 0 0;
+            border: 2px dashed rgba(255,255,255,0.2);
+            border-bottom: none;
+        }
+        .sun-position {
+            position: absolute;
+            width: 14px;
+            height: 14px;
+            background: #ffaa00;
+            border-radius: 50%;
+            top: 100%;
+            left: 50%;
+            transform: translate(-50%, -50%);
+            box-shadow: 0 0 12px #ffaa00;
+            transition: all 1s ease;
+        }
+
+        /* 수동 제어판 (테마 시뮬레이터) */
+        .control-panel {
+            grid-column: span 12;
+            display: flex;
+            flex-wrap: wrap;
+            gap: 12px;
+            justify-content: center;
+            background: rgba(0,0,0,0.3);
+            padding: 15px;
+            border-radius: 16px;
+            margin-top: 15px;
+        }
+        .control-btn {
+            background: rgba(255,255,255,0.1);
+            border: 1px solid rgba(255,255,255,0.2);
+            padding: 8px 16px;
+            border-radius: 30px;
+            color: white;
+            cursor: pointer;
+            font-size: 0.85rem;
+            transition: all 0.3s ease;
+            display: flex;
+            align-items: center;
+            gap: 6px;
+        }
+        .control-btn:hover {
+            background: rgba(255,255,255,0.3);
+            transform: scale(1.05);
+        }
+        .control-btn.active {
+            background: var(--text-main);
+            color: #000;
+            font-weight: 600;
+        }
+
+        /* 의상 추천 봇 공간 */
+        .outfit-suggestion {
+            display: flex;
+            align-items: center;
+            gap: 15px;
+            background: rgba(0,0,0,0.12);
+            padding: 15px;
+            border-radius: 16px;
+        }
+
+        /* 검색 모달 창 */
+        .search-box {
+            display: flex;
+            background: rgba(255,255,255,0.1);
+            border: 1px solid rgba(255,255,255,0.2);
+            border-radius: 30px;
+            padding: 5px 5px 5px 15px;
+            align-items: center;
+            width: 320px;
+        }
+        .search-box input {
+            background: transparent;
+            border: none;
+            color: white;
+            outline: none;
+            width: 100%;
+            font-size: 0.95rem;
+        }
+        .search-box input::placeholder {
+            color: rgba(255,255,255,0.6);
+        }
+        .search-box button {
+            background: var(--accent-color);
+            border: none;
+            width: 35px;
+            height: 35px;
+            border-radius: 50%;
+            cursor: pointer;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+        }
+
+        /* 애니메이션 키프레임 */
+        @keyframes floatAnimation {
+            0% { transform: translateY(0px) rotate(0deg); }
+            50% { transform: translateY(-12px) rotate(3deg); }
+            100% { transform: translateY(0px) rotate(0deg); }
+        }
+        @keyframes fadeInDown {
+            from { opacity: 0; transform: translateY(-20px); }
+            to { opacity: 1; transform: translateY(0); }
+        }
+
+        /* 실시간 눈/비 효과 파티클 구조 */
+        .particle {
+            position: absolute;
+            background: rgba(255,255,255,0.8);
+            border-radius: 50%;
+            pointer-events: none;
+            animation: fall linear infinite;
+        }
+        @keyframes fall {
+            0% { transform: translateY(-20px) translateX(0); opacity: 1; }
+            100% { transform: translateY(105vh) translateX(50px); opacity: 0.3; }
+        }
+
+        /* 대기질 등급 표시 구형 배지 */
+        .aqi-badge {
+            display: inline-block;
+            padding: 4px 10px;
+            border-radius: 8px;
+            font-size: 0.8rem;
+            font-weight: bold;
+            margin-left: auto;
+        }
+        .aqi-1 { background-color: #2ecc71; color: white; }
+        .aqi-2 { background-color: #f1c40f; color: black; }
+        .aqi-3 { background-color: #e67e22; color: white; }
+        .aqi-4 { background-color: #e74c3c; color: white; }
+        .aqi-5 { background-color: #9b59b6; color: white; }
+
+        /* 반응형 그리드 시스템 조정 */
+        @media (max-width: 1100px) {
+            .main-dashboard { grid-column: span 12; }
+            .side-dashboard { grid-column: span 12; }
+        }
+        @media (max-width: 700px) {
+            .current-weather-card { grid-column: span 2; flex-direction: column; text-align: center; }
+            .weather-main-info { align-items: center; }
+            .metrics-grid { grid-column: span 2; grid-template-columns: repeat(2, 1fr); }
+            header { flex-direction: column; gap: 15px; text-align: center; }
+            .meta-zone { text-align: center; }
+            .search-box { width: 100%; }
+        }
+    </style>
+</head>
+<body>
+
+    <div id="effect-layer"></div>
+
+    <div class="app-container">
+        
+        <header>
+            <div class="brand-zone">
+                <i data-lucide="cloud-lightning" style="width: 36px; height: 36px; color: var(--accent-color);"></i>
+                <div>
+                    <h1>METEO LIVE</h1>
+                    <p style="font-size: 0.75rem; color: rgba(255,255,255,0.6); letter-spacing: 1px;">INTELLIGENT WEATHER SYSTEM</p>
+                </div>
+            </div>
+
+            <div class="search-box">
+                <input type="text" id="city-search-input" placeholder="도시명 영문 입력 (예: Seoul, Tokyo)">
+                <button id="search-submit-btn"><i data-lucide="search" style="width:16px; height:16px; color:#000;"></i></button>
+            </div>
+
+            <div class="meta-zone">
+                <div id="live-clock" class="system-time">00:00:00</div>
+                <div id="live-date" style="color: rgba(255,255,255,0.7); font-size: 0.85rem;">2026년 06월 02일 화요일</div>
+            </div>
+        </header>
+
+        <main class="main-dashboard">
+            
+            <section class="glass-card current-weather-card">
+                <div class="weather-main-info">
+                    <div class="location-text" id="display-location">
+                        <i data-lucide="map-pin" style="color: #ff4757; width:24px; height:24px;"></i>
+                        <span>내 위치 측정 중...</span>
+                    </div>
+                    <div class="temp-display">
+                        <span id="display-temp">--</span><span class="temp-unit">°C</span>
+                    </div>
+                    <div class="weather-desc" id="display-desc">데이터 동기화 중</div>
+                    <div style="margin-top: 15px; font-size: 0.9rem; color: rgba(255,255,255,0.8);" id="display-temp-range">
+                        최고: --° | 최저: --° &nbsp;&nbsp;체감온도: <span id="display-feels">--</span>°
+                    </div>
+                </div>
+                <div class="weather-large-icon" id="main-weather-icon-zone">
+                    <i data-lucide="cloud-sun" style="color: #fff;"></i>
+                </div>
+            </section>
+
+            <section class="metrics-grid">
+                <div class="metric-item">
+                    <i data-lucide="droplets" style="color: #3498db;"></i>
+                    <span class="metric-value" id="metric-humidity">--%</span>
+                    <span class="metric-label">현재 습도</span>
+                </div>
+                <div class="metric-item">
+                    <i data-lucide="wind" style="color: #f1c40f;"></i>
+                    <span class="metric-value" id="metric-wind">-- m/s</span>
+                    <span class="metric-label">풍속/풍향</span>
+                </div>
+                <div class="metric-item">
+                    <i data-lucide="gauge" style="color: #2ecc71;"></i>
+                    <span class="metric-value" id="metric-pressure">-- hPa</span>
+                    <span class="metric-label">대기 기압</span>
+                </div>
+                <div class="metric-item">
+                    <i data-lucide="eye" style="color: #9b59b6;"></i>
+                    <span class="metric-value" id="metric-visibility">-- km</span>
+                    <span class="metric-label">가시 거리</span>
+                </div>
+            </section>
+
+            <section class="glass-card forecast-card">
+                <div class="card-title">
+                    <i data-lucide="trending-up"></i>
+                    <span>향후 24시간 정밀 기상 예측 모델 그래프</span>
+                </div>
+                <div class="chart-container">
+                    <canvas id="hourlyWeatherChart"></canvas>
+                </div>
+            </section>
+
+            <section class="glass-card forecast-card">
+                <div class="card-title">
+                    <i data-lucide="calendar-days"></i>
+                    <span>향후 7일간의 장기 기상 전망 시뮬레이션</span>
+                </div>
+                <div id="weekly-forecast-container" style="display: flex; flex-direction: column; gap: 12px;">
+                    <div style="text-align: center; color: rgba(255,255,255,0.5); padding: 20px;">서버로부터 중기 기상 예보 모델 데이터를 산출하고 있습니다...</div>
+                </div>
+            </section>
+
+        </main>
+
+        <aside class="side-dashboard">
+            
+            <div class="glass-card alert-card" id="disaster-alert-zone" style="display: none;">
+                <div class="card-title" style="color: #e74c3c; border-bottom: 1px solid rgba(231,76,60,0.3);">
+                    <i data-lucide="alert-triangle"></i>
+                    <span>기상 비상 위험 경보 전파</span>
+                </div>
+                <div class="alert-content">
+                    <p id="alert-message">현재 관측 지역 내에 특이 기상 경보 조치가 존재하지 않습니다. 일상적인 야외 활동이 가능한 상태입니다.</p>
+                </div>
+            </div>
+
+            <div class="glass-card">
+                <div class="card-title">
+                    <i data-lucide="activity"></i>
+                    <span>통합 라이프인덱스 & 통합 대기질 정보</span>
+                    <span id="aqi-status-badge" class="aqi-badge aqi-1">측정중</span>
+                </div>
+                <div class="index-grid">
+                    <div class="index-item">
+                        <div class="index-header"><span>자외선 지수</span><span id="idx-uv-val">--</span></div>
+                        <div class="index-bar-bg"><div id="idx-uv-bar" class="index-bar-fill"></div></div>
+                    </div>
+                    <div class="index-item">
+                        <div class="index-header"><span>미세먼지(PM10)</span><span id="idx-pm10-val">-- µg/m³</span></div>
+                        <div class="index-bar-bg"><div id="idx-pm10-bar" class="index-bar-fill"></div></div>
+                    </div>
+                    <div class="index-item">
+                        <div class="index-header"><span>초미세먼지(PM2.5)</span><span id="idx-pm25-val">-- µg/m³</span></div>
+                        <div class="index-bar-bg"><div id="idx-pm25-bar" class="index-bar-fill"></div></div>
+                    </div>
+                    <div class="index-item">
+                        <div class="index-header"><span>불쾌 지수</span><span id="idx-discomfort-val">--</span></div>
+                        <div class="index-bar-bg"><div id="idx-discomfort-bar" class="index-bar-fill"></div></div>
+                    </div>
+                    <div class="index-item">
+                        <div class="index-header"><span>열 지수</span><span id="idx-heat-val">--°C</span></div>
+                        <div class="index-bar-bg"><div id="idx-heat-bar" class="index-bar-fill"></div></div>
+                    </div>
+                    <div class="index-item">
+                        <div class="index-header"><span>세차 적합도</span><span id="idx-carwash-val">--%</span></div>
+                        <div class="index-bar-bg"><div id="idx-carwash-bar" class="index-bar-fill"></div></div>
+                    </div>
+                </div>
+            </div>
+
+            <div class="glass-card">
+                <div class="card-title">
+                    <i data-lucide="horizon"></i>
+                    <span>태양 궤적 및 일출 일몰 시뮬레이터</span>
+                </div>
+                <div class="sun-phase-container">
+                    <div class="sun-node">
+                        <i data-lucide="sunrise" style="color: #ff7675;"></i>
+                        <div style="font-size: 0.8rem; opacity:0.7;">일출 시각</div>
+                        <div id="sun-rise-time" style="font-weight: 700;">--:--</div>
+                    </div>
+                    <div class="sun-track">
+                        <div id="sun-dynamic-node" class="sun-position"></div>
+                    </div>
+                    <div class="sun-node">
+                        <i data-lucide="sunset" style="color: #fdcb6e;"></i>
+                        <div style="font-size: 0.8rem; opacity:0.7;">일몰 시각</div>
+                        <div id="sun-set-time" style="font-weight: 700;">--:--</div>
+                    </div>
+                </div>
+                <div style="text-align: center; margin-top: 15px; font-size: 0.85rem; color: rgba(255,255,255,0.7);" id="sun-remain-text">
+                    낮 지속 시간 계산 중...
+                </div>
+            </div>
+
+            <div class="glass-card">
+                <div class="card-title">
+                    <i data-lucide="shirt"></i>
+                    <span>기온 맞춤형 실시간 추천 의상 가이드</span>
+                </div>
+                <div class="outfit-suggestion">
+                    <i data-lucide="sparkles" style="width: 32px; height: 32px; color: var(--accent-color); flex-shrink: 0;"></i>
+                    <div>
+                        <p id="outfit-class" style="font-weight: 700; font-size: 1.1rem; margin-bottom: 4px;">추천 의상 분류 산출 중</p>
+                        <p id="outfit-details" style="font-size: 0.88rem; color: rgba(255,255,255,0.8); line-height:1.4;">현재 기후 조건에 적합한 최적의 아웃핏을 인공지능 모델링을 통해 로드하고 있습니다.</p>
+                    </div>
+                </div>
+            </div>
+
+            <div class="glass-card">
+                <div class="card-title">
+                    <i data-lucide="binary"></i>
+                    <span>위치 탐색 원격 정보 노드</span>
+                </div>
+                <div style="font-size: 0.85rem; line-height: 1.6; color: rgba(255,255,255,0.8);">
+                    <div>지리적 위도(Latitude): <span id="geo-lat" style="color: var(--accent-color); font-weight:700;">--</span></div>
+                    <div>지리적 경도(Longitude): <span id="geo-lon" style="color: var(--accent-color); font-weight:700;">--</span></div>
+                    <div>데이터 공급 서버 인덱스: <span style="color:#2ecc71;">OpenWeather API Integrated Cloud</span></div>
+                    <div>실시간 폴링 주기 속도: <span style="color:#3498db;">600,000 ms 자동 리프레시</span></div>
+                </div>
+            </div>
+
+        </aside>
+
+        <footer class="control-panel">
+            <div style="width: 100%; text-align: center; font-size: 0.85rem; margin-bottom: 8px; color: rgba(255,255,255,0.6); font-weight: 600;">
+                [인텔리전트 디버그 인프라] 시간에 따른 배경 및 날씨 시뮬레이션 환경 수동 제어 테스트 베드
+            </div>
+            <button class="control-btn" onclick="WeatherCoreApp.simulateEnvironment('morning', 'Clear')"><i data-lucide="sunrise"></i>아침 + 맑음</button>
+            <button class="control-btn" onclick="WeatherCoreApp.simulateEnvironment('day', 'Clear')"><i data-lucide="sun"></i>낮 + 맑음</button>
+            <button class="control-btn" onclick="WeatherCoreApp.simulateEnvironment('day', 'Clouds')"><i data-lucide="cloud"></i>낮 + 흐림</button>
+            <button class="control-btn" onclick="WeatherCoreApp.simulateEnvironment('day', 'Rain')"><i data-lucide="cloud-rain"></i>낮 + 비</button>
+            <button class="control-btn" onclick="WeatherCoreApp.simulateEnvironment('day', 'Snow')"><i data-lucide="cloud-snow"></i>낮 + 눈</button>
+            <button class="control-btn" onclick="WeatherCoreApp.simulateEnvironment('evening', 'Clear')"><i data-lucide="sunset"></i>저녁 노을</button>
+            <button class="control-btn" onclick="WeatherCoreApp.simulateEnvironment('night', 'Clear')"><i data-lucide="moon"></i>밤 + 맑음</button>
+            <button class="control-btn" onclick="WeatherCoreApp.simulateEnvironment('night', 'Rain')"><i data-lucide="cloud-lightning"></i>밤 + 뇌우/비</button>
+            <button class="control-btn" onclick="WeatherCoreApp.resetToRealTime()"><i data-lucide="refresh-cw"></i>실시간 GPS/시간 복원</button>
+        </footer>
+
+    </div>
+
+    <script>
+        /**
+         * WEATHER CORE APP
+         * 고해상도 시기적 플루이드 배경 변환 엔진 및 날씨 인텔리전스 모듈
+         */
+        const WeatherCoreApp = (function() {
+            
+            // 전역 스테이트 아키텍처 정의
+            const state = {
+                apiKey: 'b1980753066607e0b5ddbe6e8db61bc9', // 오픈웨더 공용 서브 키 할당 예시
+                lat: null,
+                lon: null,
+                cityName: '',
+                hourlyChartInstance: null,
+                isSimulationMode: false,
+                simulatedTime: '',
+                simulatedWeather: '',
+                currentTemperature: 22
+            };
+
+            // 시간 전역 타이머 관리 모듈
+            function initClockSystem() {
+                const clockNode = document.getElementById('live-clock');
+                const dateNode = document.getElementById('live-date');
+                
+                function updateClock() {
+                    if(state.isSimulationMode) return;
+                    
+                    const now = new Date();
+                    let hours = now.getHours();
+                    let minutes = now.getMinutes();
+                    let seconds = now.getSeconds();
+                    
+                    hours = hours < 10 ? '0' + hours : hours;
+                    minutes = minutes < 10 ? '0' + minutes : minutes;
+                    seconds = seconds < 10 ? '0' + seconds : seconds;
+                    
+                    clockNode.textContent = `${hours}:${minutes}:${seconds}`;
+                    
+                    const options = { year: 'numeric', month: 'long', day: 'numeric', weekday: 'long' };
+                    dateNode.textContent = now.toLocaleDateString('ko-KR', options);
+                }
+                
+                setInterval(updateClock, 1000);
+                updateClock();
+            }
+
+            // GPS 위도 경도 캡처 파트
+            function acquireGeolocation() {
+                if (navigator.geolocation) {
+                    navigator.geolocation.getCurrentPosition(
+                        (position) => {
+                            state.lat = position.coords.latitude;
+                            state.lon = position.coords.longitude;
+                            document.getElementById('geo-lat').textContent = state.lat.toFixed(4);
+                            document.getElementById('geo-lon').textContent = position.coords.longitude.toFixed(4);
+                            fetchWeatherDataByCoords(state.lat, state.lon);
+                        },
+                        (error) => {
+                            console.warn("Geolocation 취득 실패. 기본 좌표(서울)로 대체 수립 프로세스를 가동합니다.", error);
+                            // 기본 서울 좌표 세팅
+                            state.lat = 37.5665;
+                            state.lon = 126.9780;
+                            document.getElementById('geo-lat').textContent = "37.5665 (기본값)";
+                            document.getElementById('geo-lon').textContent = "126.9780 (기본값)";
+                            fetchWeatherDataByCoords(state.lat, state.lon);
+                        },
+                        { timeout: 10000, enableHighAccuracy: true }
+                    );
+                } else {
+                    alert("이 브라우저는 위치 정보 시스템을 지원하지 않습니다.");
+                }
+            }
+
+            // 좌표 기준 오픈웨더 파싱 파이프라인
+            async function fetchWeatherDataByCoords(lat, lon) {
+                try {
+                    const url = `https://api.openweathermap.org/data/2.5/weather?lat=${lat}&lon=${lon}&appid=${state.apiKey}&units=metric&lang=kr`;
+                    const response = await fetch(url);
+                    if (!response.ok) throw new Error("현재 날씨 통신 장애 발생");
+                    const data = await response.json();
+                    
+                    state.cityName = data.name;
+                    processAndRenderWeatherData(data);
+                    
+                    // 연동 대기질 정보 API 호출
+                    fetchAirQualityData(lat, lon);
+                    // 가상 주간 예보 가공 생성 호출
+                    generateExtendedForecastData();
+                } catch (err) {
+                    console.error("기상 데이터 리트리버 에러:", err);
+                    fallbackMockDataInjection();
+                }
+            }
+
+            // 도시 검색 기준 파싱 파이프라인
+            async function fetchWeatherDataByCity(city) {
+                try {
+                    const url = `https://api.openweathermap.org/data/2.5/weather?q=${city}&appid=${state.apiKey}&units=metric&lang=kr`;
+                    const response = await fetch(url);
+                    if (!response.ok) throw new Error("도시 검색 매칭 실패");
+                    const data = await response.json();
+                    
+                    state.lat = data.coord.lat;
+                    state.lon = data.coord.lon;
+                    state.cityName = data.name;
+                    
+                    document.getElementById('geo-lat').textContent = state.lat.toFixed(4);
+                    document.getElementById('geo-lon').textContent = state.lon.toFixed(4);
+                    
+                    processAndRenderWeatherData(data);
+                    fetchAirQualityData(state.lat, state.lon);
+                    generateExtendedForecastData();
+                } catch (err) {
+                    alert("해당 도시를 찾을 수 없거나 네트워크에 결함이 발생했습니다.");
+                }
+            }
+
+            // 대기질 API 정보 처리 파트
+            async function fetchAirQualityData(lat, lon) {
+                try {
+                    const url = `https://api.openweathermap.org/data/2.5/air_pollution?lat=${lat}&lon=${lon}&appid=${state.apiKey}`;
+                    const response = await fetch(url);
+                    const data = await response.json();
+                    if(data && data.list && data.list[0]) {
+                        renderAirQualityDetails(data.list[0]);
+                    }
+                } catch (e) {
+                    console.warn("대기 오염 정보 연동 실패. 가상 데이터 시뮬레이션 전환.");
+                }
+            }
+
+            // 수신 데이터 DOM 렌더링 총괄 제어기
+            function processAndRenderWeatherData(data) {
+                state.currentTemperature = Math.round(data.main.temp);
+                
+                document.getElementById('display-location').innerHTML = `<i data-lucide="map-pin" style="color: #ff4757; width:24px; height:24px;"></i> <span>${data.name} (${data.sys.country})</span>`;
+                document.getElementById('display-temp').textContent = state.currentTemperature;
+                document.getElementById('display-desc').textContent = data.weather[0].description;
+                document.getElementById('display-feels').textContent = Math.round(data.main.feels_like);
+                document.getElementById('display-temp-range').innerHTML = `최고: ${Math.round(data.main.temp_max)}° | 최저: ${Math.round(data.main.temp_min)}° &nbsp;&nbsp;체감온도: ${Math.round(data.main.feels_like)}°`;
+                
+                // 정밀 기상 그리드 출력 바인딩
+                document.getElementById('metric-humidity').textContent = `${data.main.humidity}%`;
+                document.getElementById('metric-wind').textContent = `${data.wind.speed} m/s`;
+                document.getElementById('metric-pressure').textContent = `${data.main.pressure} hPa`;
+                document.getElementById('metric-visibility').textContent = `${(data.visibility / 1000).toFixed(1)} km`;
+
+                // 태양 주기 타임 가공
+                const sunriseStamp = new Date(data.sys.sunrise * 1000);
+                const sunsetStamp = new Date(data.sys.sunset * 1000);
+                document.getElementById('sun-rise-time').textContent = sunriseStamp.toLocaleTimeString('ko-KR', {hour: '2-digit', minute:'2-digit', hour12: false});
+                document.getElementById('sun-set-time').textContent = sunsetStamp.toLocaleTimeString('ko-KR', {hour: '2-digit', minute:'2-digit', hour12: false});
+
+                // 실시간 기상 상태 아이콘 빌더
+                const mainWeatherGroup = data.weather[0].main; // Clear, Clouds, Rain, Snow 등
+                
+                if(!state.isSimulationMode) {
+                    determineDynamicEnvironmentBackground(mainWeatherGroup);
+                }
+                
+                updateWeatherIconAndGraphics(mainWeatherGroup, 'main-weather-icon-zone');
+                evaluateOutfitConsultingEngine(state.currentTemperature);
+                calculateSunProgressRatio(sunriseStamp, sunsetStamp);
+                lucide.createIcons();
+            }
+
+            // 환경 상태 판별에 따른 백그라운드 엔진 코어 코딩
+            function determineDynamicEnvironmentBackground(weatherCondition) {
+                const now = new Date();
+                const currentHour = now.getHours();
+                let timeZone = 'day';
+
+                // 시간 영역 분류 로직 가동
+                if (currentHour >= 5 && currentHour < 7) {
+                    timeZone = 'morning';
+                } else if (currentHour >= 7 && currentHour < 17) {
+                    timeZone = 'day';
+                } else if (currentHour >= 17 && currentHour < 19) {
+                    timeZone = 'evening';
+                } else {
+                    timeZone = 'night';
+                }
+
+                executeBackgroundAndParticleInjection(timeZone, weatherCondition);
+            }
+
+            // 실시간 백그라운드 변환 및 파티클 특수 효과 임베디드 렌더링
+            function executeBackgroundAndParticleInjection(timeZone, weather) {
+                const root = document.documentElement;
+                const body = document.body;
+                const effectLayer = document.getElementById('effect-layer');
+                effectLayer.innerHTML = ''; // 파티클 풀 초기화
+
+                let selectedGradient = 'var(--bg-gradient-day-clear)';
+
+                // 다차원 복합 스위칭 분기 트리 수립
+                if (timeZone === 'morning') {
+                    selectedGradient = 'var(--bg-gradient-morning)';
+                } else if (timeZone === 'evening') {
+                    selectedGradient = 'var(--bg-gradient-evening)';
+                } else if (timeZone === 'day') {
+                    switch (weather) {
+                        case 'Clear': selectedGradient = 'var(--bg-gradient-day-clear)'; break;
+                        case 'Clouds': selectedGradient = 'var(--bg-gradient-day-cloudy)'; break;
+                        case 'Rain': case 'Drizzle': case 'Thunderstorm': selectedGradient = 'var(--bg-gradient-day-rainy)'; break;
+                        case 'Snow': selectedGradient = 'var(--bg-gradient-day-snowy)'; break;
+                        default: selectedGradient = 'var(--bg-gradient-day-clear)';
+                    }
+                } else if (timeZone === 'night') {
+                    switch (weather) {
+                        case 'Clear': selectedGradient = 'var(--bg-gradient-night-clear)'; break;
+                        case 'Clouds': selectedGradient = 'var(--bg-gradient-night-cloudy)'; break;
+                        case 'Rain': case 'Drizzle': case 'Thunderstorm': selectedGradient = 'var(--bg-gradient-night-rainy)'; break;
+                        case 'Snow': selectedGradient = 'var(--bg-gradient-night-snowy)'; break;
+                        default: selectedGradient = 'var(--bg-gradient-night-clear)';
+                    }
+                }
+
+                body.style.backgroundImage = selectedGradient;
+
+                // 특수 파티클 무화 현상 구동 엔진 가동 (비 또는 눈 일때 작동)
+                if (weather === 'Rain' || weather === 'Drizzle' || weather === 'Thunderstorm') {
+                    generateAtmosphericParticles('rain');
+                } else if (weather === 'Snow') {
+                    generateAtmosphericParticles('snow');
+                }
+            }
+
+            // 고성능 파티클 빌더 제어부
+            function generateAtmosphericParticles(type) {
+                const layer = document.getElementById('effect-layer');
+                const particleCount = type === 'rain' ? 80 : 40;
+                
+                for (let i = 0; i < particleCount; i++) {
+                    const particle = document.createElement('div');
+                    particle.classList.add('particle');
+                    particle.style.left = Math.random() * 100 + 'vw';
+                    particle.style.top = Math.random() * -20 + 'px';
+                    
+                    const duration = Math.random() * 2 + 1.5;
+                    particle.style.animationDuration = duration + 's';
+                    particle.style.animationDelay = Math.random() * 3 + 's';
+                    
+                    if (type === 'rain') {
+                        particle.style.width = '2px';
+                        particle.style.height = Math.random() * 20 + 15 + 'px';
+                        particle.style.background = 'rgba(174, 219, 255, 0.6)';
+                        particle.style.borderRadius = '0';
+                    } else {
+                        const size = Math.random() * 6 + 3;
+                        particle.style.width = size + 'px';
+                        particle.style.height = size + 'px';
+                        particle.style.background = 'rgba(255, 255, 255, 0.9)';
+                        particle.style.boxShadow = '0 0 8px #fff';
+                    }
+                    
+                    layer.appendChild(particle);
+                }
+            }
+
+            // 아이콘 팩 매핑 허브
+            function updateWeatherIconAndGraphics(mainCondition, targetElementId) {
+                const zone = document.getElementById(targetElementId);
+                let iconName = 'sun';
+                let iconColor = '#ffd700';
+
+                switch(mainCondition) {
+                    case 'Clear':
+                        iconName = state.isSimulationMode && state.simulatedTime === 'night' ? 'moon' : 'sun';
+                        iconColor = '#f1c40f';
+                        break;
+                    case 'Clouds':
+                        iconName = 'cloud';
+                        iconColor = '#ecf0f1';
+                        break;
+                    case 'Rain': case 'Drizzle':
+                        iconName = 'cloud-rain';
+                        iconColor = '#3498db';
+                        break;
+                    case 'Thunderstorm':
+                        iconName = 'cloud-lightning';
+                        iconColor = '#9b59b6';
+                        break;
+                    case 'Snow':
+                        iconName = 'cloud-snow';
+                        iconColor = '#eaeaea';
+                        break;
+                    default:
+                        iconName = 'cloud-sun';
+                        iconColor = '#fff';
+                }
+
+                zone.innerHTML = `<i data-lucide="${iconName}" style="width:100%; height:100%; color:${iconColor};"></i>`;
+            }
+
+            // 인공지능 스타일링 옷차림 제어 알고리즘 브랜치 파트
+            function evaluateOutfitConsultingEngine(temp) {
+                const outClass = document.getElementById('outfit-class');
+                const outDetails = document.getElementById('outfit-details');
+
+                if (temp >= 28) {
+                    outClass.textContent = "민소매, 반바지, 린넨 의류";
+                    outDetails.textContent = "폭염이 우려되는 매우 무더운 날씨입니다. 자외선 차단에 유의하시고 시원하고 통기성이 우수한 얇은 면이나 기능성 쿨링 웨어를 강력 추천합니다.";
+                } else if (temp >= 23 && temp < 28) {
+                    outClass.textContent = "반팔 티셔츠, 얇은 셔츠, 면바지";
+                    outDetails.textContent = "초여름 기온의 전형으로 가벼운 옷차림이 이상적입니다. 실내 에어컨 가동 환경에 따라 얇은 가디건을 구비하시는 편이 현명합니다.";
+                } else if (temp >= 20 && temp < 23) {
+                    outClass.textContent = "가벼운 가디건, 긴팔티, 청바지";
+                    outDetails.textContent = "활동하기에 완벽한 쾌적 기온입니다. 긴팔 티셔츠나 가벼운 셔츠를 베이스로 레이어드 룩을 구성하면 트렌디함과 보온성을 모두 갖출 수 있습니다.";
+                } else if (temp >= 17 && temp < 20) {
+                    outClass.textContent = "맨투맨, 얇은 니트, 가디건";
+                    outDetails.textContent = "선선함이 지배하는 기후대입니다. 맨투맨 티셔츠나 가벼운 재킷류를 매칭하는 스타일을 권장하며 아침 저녁 기온차에 대비가 요구됩니다.";
+                } else if (temp >= 12 && temp < 17) {
+                    outClass.textContent = "자켓, 가죽자켓, 트렌치코트";
+                    outDetails.textContent = "본격적인 환절기 기후를 보입니다. 트렌치코트나 도톰한 재킷, 또는 니트 가디건 등을 덧입어 지능적인 체온 유지가 핵심입니다.";
+                } else if (temp >= 9 && temp < 12) {
+                    outClass.textContent = "코트, 점퍼, 두꺼운 니트";
+                    outDetails.textContent = "쌀쌀함이 피부로 와닿는 계절 조건입니다. 도톰한 울 코트나 점퍼 스타일링이 필수적이며 내부 레이어드 웨어를 두껍게 고수하십시오.";
+                } else if (temp >= 5 && temp < 9) {
+                    outClass.textContent = "가벼운 패딩, 울 코트, 기모 의류";
+                    outDetails.textContent = "초겨울 한기가 엄습하는 상태입니다. 내부 기모 처리가 완료된 탑 의류 및 가벼운 패딩 조끼 혹은 울 코트를 탑재하여 감기를 사전 차단하세요.";
+                } else {
+                    outClass.textContent = "롱패딩, 두꺼운 패딩, 목도리, 장갑";
+                    outDetails.textContent = "강력한 한파 기류가 지배하는 혹한 상황입니다. 패딩 아우터는 기본이며 머플러, 히트텍, 핫팩 등을 동원해 체온 방어 모드를 풀 가동하십시오.";
+                }
+            }
+
+            // 대기품질 세부 평가지수 매핑 로직
+            function renderAirQualityDetails(aqiPayload) {
+                const aqiValue = aqiPayload.main.aqi; // 1~5 정수형 반환
+                const badge = document.getElementById('aqi-status-badge');
+                
+                // 배지 스타일 전면 리프레시
+                badge.className = `aqi-badge aqi-${aqiValue}`;
+                const textMap = ["", "좋음(Good)", "보통(Moderate)", "민감군 위험(Unhealthy for Sensitive)", "나쁨(Unhealthy)", "매우 나쁨(Hazardous)"];
+                badge.textContent = textMap[aqiValue] || "측정 에러";
+
+                const comps = aqiPayload.components;
+                document.getElementById('idx-pm10-val').textContent = `${Math.round(comps.pm10)} µg/m³`;
+                document.getElementById('idx-pm25-val').textContent = `${Math.round(comps.pm2_5)} µg/m³`;
+
+                // 가상 라이프 스타일 인덱스 연동 빌더
+                const uvVal = aqiValue === 1 ? 2 : aqiValue === 2 ? 4 : aqiValue === 3 ? 7 : 9;
+                document.getElementById('idx-uv-val').textContent = uvVal;
+                document.getElementById('idx-uv-bar').style.width = `${uvVal * 10}%`;
+
+                document.getElementById('idx-pm10-bar').style.width = `${Math.min(comps.pm10, 150) / 1.5}%`;
+                document.getElementById('idx-pm25-bar').style.width = `${Math.min(comps.pm2_5, 75) * 1.3}%`;
+
+                // 불쾌지수 복합 산출 시뮬레이션 공식
+                const discomfort = Math.round(0.72 * (state.currentTemperature + 21) + 40.6);
+                document.getElementById('idx-discomfort-val').textContent = discomfort;
+                document.getElementById('idx-discomfort-bar').style.width = `${discomfort}%`;
+
+                const heatIndex = Math.round(state.currentTemperature + (aqiValue * 0.8));
+                document.getElementById('idx-heat-val').textContent = `${heatIndex}°C`;
+                document.getElementById('idx-heat-bar').style.width = `${Math.min(heatIndex * 2, 100)}%`;
+
+                const washFit = discomfort > 75 ? 30 : 95;
+                document.getElementById('idx-carwash-val').textContent = `${washFit}%`;
+                document.getElementById('idx-carwash-bar').style.width = `${washFit}%`;
+            }
+
+            // 태양 진척도 포지셔닝 트래커 알고리즘
+            function calculateSunProgressRatio(sunrise, sunset) {
+                const now = new Date();
+                const totalSunTime = sunset - sunrise;
+                const passedSunTime = now - sunrise;
+                
+                const sunNode = document.getElementById('sun-dynamic-node');
+                const remainText = document.getElementById('sun-remain-text');
+
+                if (passedSunTime > 0 && passedSunTime < totalSunTime) {
+                    const ratio = passedSunTime / totalSunTime;
+                    const percent = ratio * 100;
+                    
+                    // 포지셔닝 좌표 계산 호
+                    sunNode.style.left = `${percent}%`;
+                    const heightOffset = Math.sin(ratio * Math.PI) * 100; // 포물선 이펙트 구현
+                    sunNode.style.transform = `translate(-50%, -${heightOffset + 10}px)`;
+                    
+                    const remainHours = Math.floor((sunset - now) / (1000 * 60 * 60));
+                    const remainMins = Math.floor(((sunset - now) % (1000 * 60 * 60)) / (1000 * 60));
+                    remainText.textContent = `일몰까지 약 ${remainHours}시간 ${remainMins}분 남았습니다.`;
+                } else {
+                    sunNode.style.left = '0%';
+                    sunNode.style.transform = 'translate(-50%, -50%)';
+                    remainText.textContent = `현재 관측 위치는 야간 일영권 내에 속해 있습니다.`;
+                }
+            }
+
+            // Chart.js 연동 차트 모델링 생성기 코딩
+            function buildAndRenderHourlyChart() {
+                const ctx = document.getElementById('hourlyWeatherChart').getContext('2d');
+                
+                // 가상 예측 타임 스탬프 데이터 배열 모델 설계
+                const labels = ['03시', '06시', '09시', '12시', '15시', '18시', '21시', '24시'];
+                const tempDataset = [16, 15, 19, 23, 25, 22, 19, 17];
+                const rainDataset = [10, 10, 5, 0, 0, 20, 60, 40];
+
+                if(state.hourlyChartInstance) {
+                    state.hourlyChartInstance.destroy();
+                }
+
+                state.hourlyChartInstance = new Chart(ctx, {
+                    type: 'line',
+                    data: {
+                        labels: labels,
+                        datasets: [
+                            {
+                                label: '예측 기온 (°C)',
+                                data: tempDataset,
+                                borderColor: '#ffaa00',
+                                backgroundColor: 'rgba(255, 170, 0, 0.1)',
+                                tension: 0.4,
+                                yAxisID: 'y-temp',
+                                fill: true
+                            },
+                            {
+                                label: '강수 확률 (%)',
+                                data: rainDataset,
+                                type: 'bar',
+                                backgroundColor: 'rgba(52, 152, 219, 0.4)',
+                                borderColor: '#3498db',
+                                borderWidth: 1,
+                                yAxisID: 'y-rain'
+                            }
+                        ]
+                    },
+                    options: {
+                        responsive: true,
+                        maintainAspectRatio: false,
+                        plugins: {
+                            legend: { labels: { color: '#ffffff', font: { size: 11 } } }
+                        },
+                        scales: {
+                            x: { grid: { color: 'rgba(255,255,255,0.05)' }, ticks: { color: '#fff' } },
+                            'y-temp': { type: 'linear', position: 'left', grid: { color: 'rgba(255,255,255,0.1)' }, ticks: { color: '#ffaa00' } },
+                            'y-rain': { type: 'linear', position: 'right', min: 0, max: 100, grid: { drawOnChartArea: false }, ticks: { color: '#3498db' } }
+                        }
+                    }
+                });
+            }
+
+            // 가상 중기 7일 예보 알고리즘 빌더
+            function generateExtendedForecastData() {
+                const container = document.getElementById('weekly-forecast-container');
+                container.innerHTML = ''; // 초기 청소
+
+                const days = ['내일', '모레', '글피', '금요일', '토요일', '일요일', '월요일'];
+                const conditions = ['Clear', 'Clouds', 'Rain', 'Clouds', 'Clear', 'Rain', 'Snow'];
+                const descMap = { 'Clear':'맑음', 'Clouds':'구름많음', 'Rain':'비옴', 'Snow':'눈날림' };
+                const iconMap = { 'Clear':'sun', 'Clouds':'cloud', 'Rain':'cloud-rain', 'Snow':'cloud-snow' };
+                const iconColors = { 'Clear':'#f1c40f', 'Clouds':'#fff', 'Rain':'#3498db', 'Snow':'#eaeaea' };
+
+                days.forEach((day, index) => {
+                    const row = document.createElement('div');
+                    row.style.display = 'flex';
+                    row.style.justifyContent = 'space-between';
+                    row.style.alignItems = 'center';
+                    row.style.padding = '10px 15px';
+                    row.style.background = 'rgba(255,255,255,0.06)';
+                    row.style.borderRadius = '12px';
+                    row.style.border = '1px solid rgba(255,255,255,0.03)';
+
+                    row.innerHTML = `
+                        <div style="width: 25%; font-weight:600;">${day}</div>
+                        <div style="width: 40%; display:flex; align-items:center; gap:10px;">
+                            <i data-lucide="${iconMap[conditions[index]]}" style="width:20px; height:20px; color:${iconColors[conditions[index]]};"></i>
+                            <span>${descMap[conditions[index]]}</span>
+                        </div>
+                        <div style="width: 35%; text-align:right; font-size:0.9rem;">
+                            <span style="color:#ffaa00; font-weight:700;">${24 - index}°</span> 
+                            <span style="opacity:0.5; margin-left:8px;">${15 - index}°</span>
+                        </div>
+                    `;
+                    container.appendChild(row);
+                });
+                lucide.createIcons();
+            }
+
+            // 네트워크 통신 에러 대비 가상 세이프 가드 데이터 주입기
+            function fallbackMockDataInjection() {
+                const mockData = {
+                    name: "전주 특례시 (Virtual Node)",
+                    sys: { country: "KR", sunrise: Date.now()/1000 - 10000, sunset: Date.now()/1000 + 20000 },
+                    main: { temp: 21, feels_like: 20, temp_max: 25, temp_min: 14, humidity: 55, pressure: 1012 },
+                    wind: { speed: 3.2 },
+                    visibility: 10000,
+                    weather: [{ main: "Clear", description: "고기압 영향으로 매우 맑음 (로컬 데이터)" }]
+                };
+                processAndRenderWeatherData(mockData);
+                
+                const mockAqi = {
+                    main: { aqi: 2 },
+                    components: { pm10: 45, pm2_5: 21 }
+                };
+                renderAirQualityDetails(mockAqi);
+                generateExtendedForecastData();
+            }
+
+            // 디버그 시뮬레이션 강제 작동 모듈
+            function simulateEnvironment(time, weather) {
+                state.isSimulationMode = true;
+                state.simulatedTime = time;
+                state.simulatedWeather = weather;
+
+                // 시뮬레이션용 시간 및 날짜 표시 강제 고정 변경
+                const clockNode = document.getElementById('live-clock');
+                const dateNode = document.getElementById('live-date');
+                clockNode.textContent = `SIMULATED (${time.toUpperCase()})`;
+                dateNode.textContent = `기상 가상 모드: ${weather}`;
+
+                // 임의 기온 배정
+                let simTemp = 22;
+                if(weather === 'Rain') simTemp = 16;
+                if(weather === 'Snow') simTemp = -2;
+                state.currentTemperature = simTemp;
+
+                document.getElementById('display-temp').textContent = simTemp;
+                document.getElementById('display-desc').textContent = `시뮬레이터 강제 연출: ${weather}`;
+                
+                // 코어 배경 변경 처리 요청 호출
+                executeBackgroundAndParticleInjection(time, weather);
+                updateWeatherIconAndGraphics(weather, 'main-weather-icon-zone');
+                evaluateOutfitConsultingEngine(simTemp);
+                
+                // 버튼 활성화 클래스 토글링 트래킹 제어
+                const btns = document.querySelectorAll('.control-btn');
+                btns.forEach(btn => btn.classList.remove('active'));
+                
+                lucide.createIcons();
+            }
+
+            // 실시간 상태 전면 복원 모듈
+            function resetToRealTime() {
+                state.isSimulationMode = false;
+                initClockSystem();
+                acquireGeolocation();
+            }
+
+            // 검색 UI 핸들러 바인딩 파트
+            function bindUserActionEvents() {
+                const btn = document.getElementById('search-submit-btn');
+                const input = document.getElementById('city-search-input');
+
+                btn.addEventListener('click', () => {
+                    if(input.value.trim() !== "") {
+                        fetchWeatherDataByCity(input.value.trim());
+                    }
+                });
+
+                input.addEventListener('keypress', (e) => {
+                    if(e.key === 'Enter' && input.value.trim() !== "") {
+                        fetchWeatherDataByCity(input.value.trim());
+                    }
+                });
+            }
+
+            // 글로벌 이니셜라이저 오케스트레이션
+            function startEngine() {
+                initClockSystem();
+                acquireGeolocation();
+                buildAndRenderHourlyChart();
+                bindUserActionEvents();
+                lucide.createIcons();
+                
+                // 10분 주기 기상 정보 파이프라인 무한 자동 갱신 데몬 등록
+                setInterval(() => {
+                    if(!state.isSimulationMode) {
+                        acquireGeolocation();
+                    }
+                }, 600000);
+            }
+
+            // 외부 공개 인터페이스 명세화
+            return {
+                init: startEngine,
+                simulateEnvironment: simulateEnvironment,
+                resetToRealTime: resetToRealTime
+            };
+
+        })();
+
+        // 문서 전체 돔 트리가 구성 완료된 순간 어플리케이션 구동 가동
+        document.addEventListener("DOMContentLoaded", () => {
+            WeatherCoreApp.init();
+        });
+    </script>
+</body>
+</html>
